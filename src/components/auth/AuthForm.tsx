@@ -25,6 +25,47 @@ const AuthForm = () => {
     }
   }, [isAuthenticated, navigate]);
 
+  const ensureUserProfile = async (userId: string, userEmail: string) => {
+    try {
+      // Check if profile exists
+      const { data: existingProfile, error: fetchError } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('id', userId)
+        .single();
+
+      if (fetchError && fetchError.code !== 'PGRST116') {
+        // PGRST116 is "not found" error, which is expected if profile doesn't exist
+        console.error('Error checking for existing profile:', fetchError);
+        throw fetchError;
+      }
+
+      if (!existingProfile) {
+        // Profile doesn't exist, create it
+        console.log('Creating user profile for:', userEmail);
+        const { error: insertError } = await supabase
+          .from('profiles')
+          .insert({
+            id: userId,
+            email: userEmail,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          });
+
+        if (insertError) {
+          console.error('Error creating user profile:', insertError);
+          throw insertError;
+        }
+
+        console.log('User profile created successfully');
+      } else {
+        console.log('User profile already exists');
+      }
+    } catch (error) {
+      console.error('Error in ensureUserProfile:', error);
+      throw error;
+    }
+  };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
@@ -50,6 +91,10 @@ const AuthForm = () => {
       
       console.log('Sign in successful:', data.user?.email);
       
+      // Ensure user profile exists
+      if (data.user) {
+        await ensureUserProfile(data.user.id, data.user.email || email);
+      }
       toast({
         title: "Welcome back!",
         description: "You have successfully signed in.",
